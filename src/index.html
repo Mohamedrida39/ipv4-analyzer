@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>محلل عناوين IPv4 وحاسبة الشبكات الفرعية</title>
+<style>/*__TAILWIND__*/</style>
+<style>
+  body{font-family:"Segoe UI",Tahoma,"Noto Sans Arabic","Geeza Pro",system-ui,sans-serif;
+    background-color:#070b14;
+    background-image:radial-gradient(ellipse 60% 40% at 85% 0%,rgba(56,189,248,.10),transparent),
+      radial-gradient(ellipse 50% 40% at 10% 10%,rgba(167,139,250,.09),transparent),
+      linear-gradient(rgba(148,163,184,.035) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(148,163,184,.035) 1px,transparent 1px);
+    background-size:auto,auto,32px 32px,32px 32px}
+  /* كل القيم التقنية تُعرض من اليسار لليمين ومعزولة عن اتجاه النص العربي */
+  .ltr{direction:ltr;unicode-bidi:isolate;font-family:ui-monospace,"Cascadia Code","JetBrains Mono",Consolas,Menlo,monospace}
+  input[type=range]{accent-color:#38bdf8}
+</style>
+</head>
+<body class="min-h-screen text-slate-200 antialiased">
+
+<header class="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/85 backdrop-blur">
+  <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div class="flex items-center gap-3">
+      <span class="grid h-10 w-10 place-items-center rounded-xl bg-sky-500/15 text-sky-400 ring-1 ring-sky-400/30" data-icon="network"></span>
+      <div>
+        <h1 class="text-base font-bold text-white sm:text-lg">محلل عناوين IPv4 المتقدم</h1>
+        <p class="text-xs text-slate-400">تشخيص العناوين وحاسبة الشبكات الفرعية</p>
+      </div>
+    </div>
+    <div class="flex gap-2">
+      <button id="copyAllBtn" type="button" class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm hover:border-sky-500 hover:text-sky-300 disabled:opacity-40"><span data-icon="copy"></span>نسخ التقرير</button>
+      <button id="exportBtn" type="button" class="flex items-center gap-2 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"><span data-icon="download"></span>تصدير TXT</button>
+    </div>
+  </div>
+</header>
+
+<main class="mx-auto max-w-7xl space-y-5 px-4 py-5">
+
+  <!-- الإدخال -->
+  <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-xl shadow-black/30 sm:p-6">
+    <form id="form" novalidate>
+      <label for="ipInput" class="mb-2 block text-sm font-semibold text-slate-300">أدخل عنوان IP مع القناع</label>
+      <div class="flex flex-col gap-3 md:flex-row">
+        <input id="ipInput" type="text" dir="ltr" autocomplete="off" spellcheck="false" placeholder="192.168.1.10/24"
+          class="ltr w-full min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-left text-lg text-sky-200 outline-none placeholder:text-slate-600 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/30">
+        <button type="submit" class="flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-6 py-3 font-bold text-slate-950 hover:bg-sky-400"><span data-icon="search"></span>تحليل</button>
+        <button id="randomBtn" type="button" class="flex items-center justify-center gap-2 rounded-xl border border-violet-400/40 bg-violet-500/15 px-5 py-3 font-semibold text-violet-200 hover:bg-violet-500/25"><span data-icon="shuffle"></span>عنوان عشوائي</button>
+      </div>
+      <p class="mt-2 text-xs text-slate-500">الصيغ المقبولة: <span class="ltr text-slate-400">10.0.0.5/8</span> أو <span class="ltr text-slate-400">10.0.0.5 255.0.0.0</span> أو <span class="ltr text-slate-400">10.0.0.5/255.0.0.0</span> — وبدون قناع يُستخدم القناع الافتراضي للفئة.</p>
+      <p id="error" role="alert" class="mt-3 hidden rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm text-rose-300"></p>
+      <p id="notice" class="mt-3 hidden rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-200"></p>
+    </form>
+    <div class="mt-4 grid items-center gap-3 md:grid-cols-[auto_1fr_auto]">
+      <label for="slider" class="text-sm text-slate-400">طول البادئة (CIDR)</label>
+      <input id="slider" type="range" min="0" max="32" value="24" dir="ltr" class="w-full">
+      <output id="sliderOut" class="ltr rounded-lg bg-slate-950 px-3 py-1 text-center text-sky-300 ring-1 ring-slate-700">/24</output>
+    </div>
+    <div id="examples" class="mt-4 flex flex-wrap gap-2"></div>
+  </section>
+
+  <div id="results" class="space-y-5">
+    <section id="hero" class="rounded-2xl border border-sky-500/30 bg-gradient-to-l from-sky-950/60 via-slate-900/80 to-violet-950/50 p-4 sm:p-6"></section>
+
+    <div class="grid gap-5 lg:grid-cols-2">
+      <section id="classCard"></section>
+      <section id="typeCard"></section>
+      <section id="netCard"></section>
+      <section id="capCard"></section>
+    </div>
+
+    <section id="bitsCard"></section>
+    <section id="reprCard"></section>
+
+    <div class="grid gap-5 lg:grid-cols-2">
+      <section id="extraCard"></section>
+      <section id="cmdCard"></section>
+    </div>
+
+    <section id="subnetCard"></section>
+    <section id="checkCard" class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">
+      <h2 class="mb-3 flex items-center gap-2 font-bold text-white"><span class="text-emerald-400" data-icon="target"></span>فاحص العضوية في الشبكة</h2>
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <input id="checkInput" type="text" dir="ltr" autocomplete="off" spellcheck="false" placeholder="192.168.1.200" aria-label="عنوان للفحص"
+          class="ltr w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-2 text-left text-emerald-200 outline-none placeholder:text-slate-600 focus:border-emerald-400 sm:w-72">
+        <p id="checkOut" class="text-sm text-slate-400" aria-live="polite">أدخل عنواناً آخر لمعرفة ما إذا كان ضمن الشبكة الحالية.</p>
+      </div>
+    </section>
+  </div>
+
+  <noscript><p class="rounded-lg bg-rose-900 p-4">يحتاج التطبيق إلى تفعيل JavaScript.</p></noscript>
+</main>
+
+<div id="toast" role="status" class="pointer-events-none fixed inset-x-0 bottom-6 z-30 mx-auto w-fit max-w-[90%] translate-y-4 rounded-full bg-emerald-400 px-5 py-2 text-sm font-semibold text-slate-950 opacity-0 shadow-lg transition-all"></div>
+
+<script id="core">
+"use strict";
+/* ===================== منطق الحساب (مستقل عن الواجهة) ===================== */
+const toIP = n => [24,16,8,0].map(s => (n >>> s) & 255).join('.');
+const maskOf = p => p === 0 ? 0 : (0xFFFFFFFF << (32 - p)) >>> 0;
+const binOf = n => (n >>> 0).toString(2).padStart(32,'0').match(/.{8}/g).join('.');
+const hexByte = b => b.toString(16).toUpperCase().padStart(2,'0');
+const bytesOf = n => [24,16,8,0].map(s => (n >>> s) & 255);
+const hexOf = n => bytesOf(n).map(hexByte).join('.');
+const hex32 = n => '0x' + bytesOf(n).map(hexByte).join('');
+const fmt = n => n.toLocaleString('en-US');
+
+function normalize(s){
+  return String(s)
+    .replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660)
+    .replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0) - 0x6F0)
+    .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g,'')
+    .replace(/\u066B/g,'.').trim();
+}
+
+function parseIP(s, what = 'عنوان IP'){
+  const parts = s.split('.');
+  if (parts.length !== 4) throw new Error(`${what} يجب أن يتكون من 4 خانات تفصلها نقاط.`);
+  return parts.reduce((acc, p, i) => {
+    if (!/^\d{1,3}$/.test(p)) throw new Error(`${what}: الخانة رقم ${i+1} ليست رقماً صالحاً.`);
+    if (p.length > 1 && p[0] === '0') throw new Error(`${what}: احذف الأصفار البادئة في الخانة ${i+1} (قد تُفسَّر كنظام ثماني).`);
+    if (+p > 255) throw new Error(`${what}: الخانة ${i+1} قيمتها ${p} وهي أكبر من 255.`);
+    return ((acc << 8) | +p) >>> 0;
+  }, 0);
+}
+
+function parseMask(s){
+  if (/^\d{1,2}$/.test(s)){
+    if (+s > 32) throw new Error('طول البادئة CIDR يجب أن يكون بين 0 و 32.');
+    return +s;
+  }
+  const m = parseIP(s, 'قناع الشبكة');
+  for (let p = 0; p <= 32; p++) if (maskOf(p) === m) return p;
+  const inv = (~m) >>> 0;
+  for (let p = 0; p <= 32; p++) if (maskOf(p) === inv)
+    throw new Error(`القيمة ${s} تبدو قناعاً معكوساً (Wildcard). القناع المقصود غالباً: ${toIP(inv)}`);
+  throw new Error('قناع الشبكة غير صالح: يجب أن تكون بتات 1 متتالية من اليسار.');
+}
+
+function classOf(ip){
+  const o = ip >>> 24;
+  if (o < 128) return {name:'A', def:8,  from:0,   to:127, lead:'0',    use:'شبكات ضخمة جداً: 8 بتات للشبكة و24 للمضيف. القيمتان 0 و127 محجوزتان.'};
+  if (o < 192) return {name:'B', def:16, from:128, to:191, lead:'10',   use:'شبكات متوسطة وكبيرة: 16 بتاً للشبكة و16 للمضيف.'};
+  if (o < 224) return {name:'C', def:24, from:192, to:223, lead:'110',  use:'شبكات صغيرة: 24 بتاً للشبكة و8 للمضيف.'};
+  if (o < 240) return {name:'D', def:null, from:224, to:239, lead:'1110', use:'البث المتعدد (Multicast): لا يوجد قناع افتراضي ولا تقسيم شبكة/مضيف.'};
+  return {name:'E', def:null, from:240, to:255, lead:'1111', use:'محجوزة للتجارب والاستخدام المستقبلي، ولا قناع افتراضي لها.'};
+}
+
+/* [الشبكة، البادئة، التصنيف، الاسم، المرجع، قابل للوصول عالمياً، الشرح] — الأكثر تحديداً يفوز */
+const SPECIAL = [
+ ['0.0.0.0',8,'reserved','هذه الشبكة (This Network)','RFC 791',false,'يُستخدم كعنوان مصدر فقط للدلالة على الشبكة الحالية.'],
+ ['0.0.0.0',32,'reserved','هذا المضيف (Unspecified)','RFC 1122',false,'عنوان غير محدد، يستخدمه الجهاز قبل حصوله على عنوان (مثل DHCP).'],
+ ['10.0.0.0',8,'private','شبكة خاصة','RFC 1918',false,'للشبكات الداخلية، ويحتاج NAT للوصول إلى الإنترنت.'],
+ ['100.64.0.0',10,'reserved','العنوان المشترك لمزودي الخدمة (CGNAT)','RFC 6598',false,'يستخدمه مزودو الإنترنت في الترجمة على مستوى المزود. ليس خاصاً بحسب RFC 1918 وليس عاماً.'],
+ ['127.0.0.0',8,'loopback','الحلقة المحلية (Loopback)','RFC 1122',false,'حزمه لا تغادر الجهاز. تُستخدم لاختبار مكدس TCP/IP (مثل 127.0.0.1).'],
+ ['169.254.0.0',16,'apipa','ربط تلقائي (APIPA / Link-Local)','RFC 3927',false,'يُسنده الجهاز لنفسه عند تعذر الوصول إلى خادم DHCP. لا يُوجَّه عبر الراوترات.'],
+ ['172.16.0.0',12,'private','شبكة خاصة','RFC 1918',false,'للشبكات الداخلية، ويحتاج NAT للوصول إلى الإنترنت.'],
+ ['192.0.0.0',24,'reserved','تخصيصات بروتوكولات IETF','RFC 6890',false,'محجوز لبروتوكولات IETF.'],
+ ['192.0.0.0',29,'reserved','استمرارية خدمة IPv4','RFC 7335',false,'يُستخدم في آليات الانتقال إلى IPv6.'],
+ ['192.0.0.8',32,'reserved','عنوان IPv4 صوري (Dummy)','RFC 7600',false,'عنوان مصدر صوري.'],
+ ['192.0.0.9',32,'public','Anycast لبروتوكول PCP','RFC 7723',true,'عنوان خاص الغرض وقابل للوصول عالمياً.'],
+ ['192.0.0.10',32,'public','Anycast لبروتوكول TURN','RFC 8155',true,'عنوان خاص الغرض وقابل للوصول عالمياً.'],
+ ['192.0.0.170',31,'reserved','اكتشاف NAT64 / DNS64','RFC 8880',false,'يُستخدم لاكتشاف بادئة NAT64.'],
+ ['192.0.2.0',24,'reserved','TEST-NET-1 (للتوثيق)','RFC 5737',false,'للأمثلة والكتب والتوثيق فقط.'],
+ ['192.31.196.0',24,'public','خدمة AS112','RFC 7535',true,'خوادم DNS للاستعلامات العكسية الشاردة.'],
+ ['192.52.193.0',24,'public','AMT (نفق البث المتعدد)','RFC 7450',true,'عنوان خاص الغرض وقابل للوصول عالمياً.'],
+ ['192.88.99.0',24,'reserved','مرحّل 6to4 (مُلغى)','RFC 7526',null,'نطاق مهمل كان يُستخدم لمرحلات 6to4.'],
+ ['192.168.0.0',16,'private','شبكة خاصة','RFC 1918',false,'الأكثر شيوعاً في الشبكات المنزلية والمكاتب الصغيرة.'],
+ ['192.175.48.0',24,'public','تفويض AS112 المباشر','RFC 7534',true,'خوادم AS112 لنظام DNS.'],
+ ['198.18.0.0',15,'reserved','اختبارات الأداء (Benchmarking)','RFC 2544',false,'لقياس أداء أجهزة الشبكة في المختبرات.'],
+ ['198.51.100.0',24,'reserved','TEST-NET-2 (للتوثيق)','RFC 5737',false,'للأمثلة والتوثيق فقط.'],
+ ['203.0.113.0',24,'reserved','TEST-NET-3 (للتوثيق)','RFC 5737',false,'للأمثلة والتوثيق فقط.'],
+ ['224.0.0.0',4,'multicast','بث متعدد (Multicast)','RFC 5771',null,'يمثل مجموعة مستقبِلين وليس جهازاً واحداً.'],
+ ['224.0.0.0',24,'multicast','تحكم الشبكة المحلية (Link-Local Multicast)','RFC 5771',false,'لا تعيد الراوترات توجيهه خارج الوصلة المحلية.'],
+ ['224.0.1.0',24,'multicast','تحكم ما بين الشبكات','RFC 5771',null,'بروتوكولات تحكم يمكن توجيهها بين الشبكات.'],
+ ['232.0.0.0',8,'multicast','بث متعدد محدد المصدر (SSM)','RFC 4607',null,'المستقبِل يحدد المصدر الذي يريد الاشتراك معه.'],
+ ['233.0.0.0',8,'multicast','نطاق GLOP وما يليه','RFC 3180',null,'عناوين مرتبطة بأرقام الأنظمة المستقلة (AS).'],
+ ['233.252.0.0',24,'multicast','MCAST-TEST-NET (للتوثيق)','RFC 6676',false,'بث متعدد مخصص للأمثلة.'],
+ ['234.0.0.0',8,'multicast','بث متعدد مبني على بادئة أحادية','RFC 6034',null,'يُشتق من بادئة عناوين أحادية البث.'],
+ ['239.0.0.0',8,'multicast','نطاق إداري محلي (Admin-Scoped)','RFC 2365',false,'يشبه العناوين الخاصة لكن للبث المتعدد.'],
+ ['240.0.0.0',4,'reserved','محجوز للمستقبل (Class E)','RFC 1112',false,'غير مستخدم في الإنترنت العام.'],
+ ['255.255.255.255',32,'reserved','البث المحدود (Limited Broadcast)','RFC 919',false,'يصل لكل أجهزة الشبكة المحلية ولا يمر عبر الراوتر.']
+];
+
+const KNOWN = {
+ '224.0.0.1':'كل المضيفين','224.0.0.2':'كل الراوترات','224.0.0.5':'OSPF — كل الراوترات','224.0.0.6':'OSPF — الراوترات المعيّنة DR/BDR',
+ '224.0.0.9':'RIPv2','224.0.0.10':'EIGRP','224.0.0.13':'PIM','224.0.0.18':'VRRP','224.0.0.22':'IGMPv3','224.0.0.102':'HSRPv2 / GLBP',
+ '224.0.0.251':'mDNS','224.0.0.252':'LLMNR','224.0.1.1':'NTP','239.255.255.250':'SSDP / UPnP',
+ '127.0.0.1':'localhost','8.8.8.8':'Google Public DNS','8.8.4.4':'Google Public DNS','1.1.1.1':'Cloudflare DNS','9.9.9.9':'Quad9 DNS',
+ '169.254.169.254':'خدمة البيانات الوصفية في المنصات السحابية'
+};
+
+const TYPES = {private:'خاص (Private)', public:'عام (Public)', loopback:'حلقة محلية (Loopback)', apipa:'ربط تلقائي (APIPA)', multicast:'بث متعدد (Multicast)', reserved:'محجوز / خاص الغرض'};
+
+function specialOf(ip){
+  let best = null;
+  for (const [a,p,type,name,rfc,global,desc] of SPECIAL){
+    if (((ip & maskOf(p)) >>> 0) === parseIP(a) && (!best || p > best.p)) best = {a,p,type,name,rfc,global,desc};
+  }
+  return best || {a:null,p:null,type:'public',name:'عنوان عام قابل للتوجيه',rfc:'—',global:true,desc:'لا يقع ضمن أي نطاق خاص أو محجوز، ويمكن توجيهه عبر الإنترنت (يخصصه مزود الخدمة أو السجلات الإقليمية).'};
+}
+
+function analyze(ip, p){
+  const mask = maskOf(p), wild = (~mask) >>> 0;
+  const net = (ip & mask) >>> 0, last = (net | wild) >>> 0;
+  const total = 2 ** (32 - p);
+  const cls = classOf(ip), sp = specialOf(ip);
+  const hasBC = p <= 30;
+  const usable = hasBC ? total - 2 : total;
+  const first = hasBC ? net + 1 : net;
+  const lastHost = hasBC ? last - 1 : last;
+
+  const netBits = cls.def === null ? p : Math.min(p, cls.def);
+  const subBits = cls.def === null ? 0 : Math.max(0, p - cls.def);
+  const hostBits = 32 - p;
+  const supernet = cls.def !== null && p < cls.def;
+  const subnets = (cls.def === null || supernet) ? null : 2 ** subBits;
+  const subIndex = subnets === null ? null : (net - ((ip & maskOf(cls.def)) >>> 0)) / total;
+
+  // هل تمتد الكتلة كلها داخل التصنيف نفسه؟
+  const mixed = SPECIAL.some(([a,q]) => q > p && ((parseIP(a) & mask) >>> 0) === net && specialOf(parseIP(a)).type !== sp.type)
+             || specialOf(net).type !== sp.type || specialOf(last).type !== sp.type;
+
+  let role, roleKind = 'ok';
+  if (cls.name === 'D') { role = 'مجموعة بث متعدد (ليس عنوان مضيف)'; roleKind = 'info'; }
+  else if (ip === 0xFFFFFFFF) { role = 'عنوان البث المحدود'; roleKind = 'warn'; }
+  else if (cls.name === 'E') { role = 'عنوان محجوز (لا يُسند للأجهزة)'; roleKind = 'warn'; }
+  else if ((ip >>> 24) === 0) { role = 'لا يُسند كعنوان مضيف'; roleKind = 'warn'; }
+  else if (p === 32) role = 'مسار مضيف منفرد (/32)';
+  else if (p === 31) role = 'طرف في وصلة نقطة لنقطة (RFC 3021)';
+  else if (ip === net) { role = 'عنوان الشبكة — لا يُسند لجهاز'; roleKind = 'warn'; }
+  else if (ip === last) { role = 'عنوان البث — لا يُسند لجهاز'; roleKind = 'warn'; }
+  else role = `عنوان مضيف صالح رقم ${fmt(ip - net)} من ${fmt(usable)}`;
+
+  const assignable = roleKind === 'ok' && !['multicast','loopback'].includes(sp.type);
+  return {ip,p,mask,wild,net,last,total,cls,sp,hasBC,usable,first,lastHost,netBits,subBits,hostBits,supernet,subnets,subIndex,mixed,role,roleKind,assignable};
+}
+
+function reverseZone(r){
+  if (r.p === 0) return [['منطقة DNS العكسية','in-addr.arpa']];
+  const boundary = r.p > 24 ? 24 : Math.ceil(r.p / 8) * 8;
+  const zone = n => bytesOf(n).slice(0, boundary / 8).reverse().join('.') + '.in-addr.arpa';
+  if (r.p > 24) return [['المنطقة العكسية الأم (/24)', zone(r.net)], ...(r.p < 32 ? [['تفويض بلا فئات (RFC 2317)', `${r.net & 255}/${r.p}.${zone(r.net)}`]] : [])];
+  const count = 2 ** (boundary - r.p);
+  if (count === 1) return [['منطقة DNS العكسية', zone(r.net)]];
+  const lastZoneStart = (r.last - 2 ** (32 - boundary) + 1) >>> 0;
+  return [['عدد المناطق العكسية', String(count)], ['أول منطقة عكسية', zone(r.net)], ['آخر منطقة عكسية', zone(lastZoneStart)]];
+}
+
+/* نموذج موحد: تُبنى منه البطاقات والتقرير النصي */
+function buildModel(r){
+  const ipS = toIP(r.ip), none = 'لا يوجد';
+  const c = r.cls;
+  const ident = [
+    ['الفئة', `Class ${c.name}`],
+    ['نطاق الفئة', `${c.from}.0.0.0 - ${c.to}.255.255.255`],
+    ['البتات القائدة', c.lead],
+    ['القناع الافتراضي', c.def === null ? none : `${toIP(maskOf(c.def))} (/${c.def})`]
+  ];
+  const usage = [
+    ['نوع الاستخدام', TYPES[r.sp.type]],
+    ['التسمية', r.sp.name],
+    ['النطاق المطابق', r.sp.a ? `${r.sp.a}/${r.sp.p}` : none],
+    ['المرجع', r.sp.rfc],
+    ['الوصول عبر الإنترنت', r.sp.global === null ? (r.sp.type === 'multicast' ? 'يعتمد على إعدادات توجيه البث المتعدد' : 'غير مضمون (نطاق مهمل)') : r.sp.global ? 'نعم' : 'لا'],
+    ['حالة العنوان داخل الشبكة', r.role]
+  ];
+  if (KNOWN[ipS]) usage.push(['عنوان معروف', KNOWN[ipS]]);
+
+  const network = [
+    ['العنوان المُدخل', `${ipS}/${r.p}`],
+    ['عنوان الشبكة (Network ID)', toIP(r.net)],
+    ['عنوان البث (Broadcast)', r.hasBC ? toIP(r.last) : none],
+    ['أول مضيف متاح', toIP(r.first)],
+    ['آخر مضيف متاح', toIP(r.lastHost)],
+    ['نطاق المضيفين', `${toIP(r.first)} - ${toIP(r.lastHost)}`],
+    ['قناع الشبكة', toIP(r.mask)],
+    ['القناع المعكوس (Wildcard)', toIP(r.wild)],
+    ['صيغة CIDR للشبكة', `${toIP(r.net)}/${r.p}`]
+  ];
+
+  const capacity = [
+    ['إجمالي العناوين', fmt(r.total)],
+    ['المضيفون القابلون للاستخدام', fmt(r.usable)],
+    ['معادلة المضيفين', r.hasBC ? `2^${r.hostBits} - 2` : `2^${r.hostBits}`],
+    ['عدد الشبكات الفرعية', r.subnets === null ? (r.supernet ? 'لا ينطبق (تجميع Supernet)' : 'لا ينطبق على هذه الفئة') : fmt(r.subnets)],
+    ['ترتيب الشبكة الفرعية الحالية', r.subnets === null ? '—' : `${fmt(r.subIndex + 1)} من ${fmt(r.subnets)}`],
+    ['بتات الشبكة', String(r.netBits)],
+    ['بتات الشبكة الفرعية', String(r.subBits)],
+    ['بتات المضيف', String(r.hostBits)],
+    ['موقع العنوان داخل الكتلة (Offset)', fmt(r.ip - r.net)],
+    ['نسبة الكتلة من فضاء IPv4', (r.total / 2**32 * 100).toPrecision(4).replace(/\.?0+$/,'') + '%']
+  ];
+  if (r.supernet) capacity.push(['شبكات الفئة المجمّعة', fmt(2 ** (c.def - r.p))]);
+
+  const repr = [['عنوان IP', r.ip], ['قناع الشبكة', r.mask], ['القناع المعكوس', r.wild], ['عنوان الشبكة', r.net], [r.hasBC ? 'عنوان البث' : 'آخر عنوان في الكتلة', r.last]]
+    .map(([label,n]) => ({label, rows:[['عشري', toIP(n)], ['ثنائي', binOf(n)], ['ست عشري', hexOf(n)], ['Hex 32-bit', hex32(n)], ['عدد صحيح', String(n >>> 0)]]}));
+
+  const h = bytesOf(r.ip).map(hexByte).join('').toLowerCase();
+  const v6 = `${h.slice(0,4)}:${h.slice(4)}`;
+  const extra = [
+    ['سجل PTR العكسي', bytesOf(r.ip).reverse().join('.') + '.in-addr.arpa'],
+    ...reverseZone(r),
+    ['IPv4-mapped IPv6', `::ffff:${ipS}`],
+    ['الصيغة الست عشرية لـ IPv6', `::ffff:${v6}`],
+    ['النظام الثماني (Octal)', bytesOf(r.ip).map(b => b.toString(8).padStart(3,'0')).join('.')]
+  ];
+  if (r.sp.type === 'public' && !r.sp.a){
+    extra.push(['بادئة 6to4 (آلية قديمة)', `2002:${v6}::/48`], ['عنوان NAT64', `64:ff9b::${v6}`]);
+  }
+  if (c.name === 'D'){
+    const b = bytesOf(r.ip);
+    extra.push(['عنوان MAC للبث المتعدد', ['01','00','5E',hexByte(b[1] & 127),hexByte(b[2]),hexByte(b[3])].join(':')]);
+  }
+
+  const cmds = [];
+  if (c.name === 'D') cmds.push(['Cisco: الانضمام لمجموعة', `ip igmp join-group ${ipS}`]);
+  if (r.assignable){
+    if (r.p >= 1) cmds.push(['Cisco: إعداد الواجهة', `ip address ${ipS} ${toIP(r.mask)}`]);
+    cmds.push(['Linux', `sudo ip addr add ${ipS}/${r.p} dev eth0`]);
+    if (r.p >= 1) cmds.push(['Windows', `netsh interface ipv4 set address name="Ethernet" static ${ipS} ${toIP(r.mask)}`]);
+  }
+  const aclTarget = r.p === 32 ? `host ${ipS}` : r.p === 0 ? 'any' : `${toIP(r.net)} ${toIP(r.wild)}`;
+  cmds.push(['Cisco: قائمة تحكم ACL', `access-list 10 permit ${aclTarget}`]);
+  if (['A','B','C'].includes(c.name) && !['loopback','apipa'].includes(r.sp.type) && (r.ip >>> 24) !== 0){
+    cmds.push(['Cisco: إعلان OSPF', `network ${toIP(r.net)} ${toIP(r.wild)} area 0`],
+              ['Cisco: مسار ثابت (استبدل NEXT_HOP)', `ip route ${toIP(r.net)} ${toIP(r.mask)} NEXT_HOP`]);
+  }
+
+  return {ident, usage, network, capacity, repr, extra, cmds};
+}
+
+function bitKind(r, i){ return i < r.netBits ? 'N' : i < r.p ? 'S' : 'H'; }
+
+function buildReport(r){
+  const m = buildModel(r), L = '\u200E';
+  const out = ['تقرير تحليل عنوان IPv4', '='.repeat(48), `تاريخ التقرير:${L} ${new Date().toLocaleString('en-GB')}`, ''];
+  const sec = (title, rows) => { out.push(`[ ${title} ]`, '-'.repeat(48)); rows.forEach(([k,v]) => out.push(`${k}:${L} ${v}${L}`)); out.push(''); };
+  sec('التصنيف', m.ident);
+  out.push(r.cls.use, '');
+  sec('نوع الاستخدام والحالة', m.usage);
+  out.push(r.sp.desc);
+  if (r.mixed) out.push('تنبيه: كتلة الشبكة تمتد على أكثر من تصنيف؛ النوع أعلاه يخص العنوان المُدخل.');
+  out.push('');
+  sec('تفاصيل الشبكة', m.network);
+  sec('الحسابات والسعة', m.capacity);
+  m.repr.forEach(g => sec(g.label, g.rows));
+  const map = Array.from({length:32}, (_,i) => bitKind(r,i)).join('').match(/.{8}/g).join('.');
+  sec('خريطة البتات (N شبكة، S فرعية، H مضيف)', [['IP', binOf(r.ip)], ['MAP', map]]);
+  sec('معلومات إضافية', m.extra);
+  sec('أوامر الإعداد', m.cmds);
+  return out.join('\r\n');
+}
+</script>
+
+<script id="ui">
+"use strict";
+const $ = id => document.getElementById(id);
+const svg = d => `<svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  network:'<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',
+  copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  shuffle:'<path d="M3 7h3c5 0 7 10 12 10h3M3 17h3c2 0 3.5-1.500 5-3.500M14 9c1.2-1.300 2.4-2 4-2h3M18 4l3 3-3 3M18 14l3 3-3 3"/>',
+  tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="8" cy="9" r="1.500"/>',
+  shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.500-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  calc:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h1M12 12h1M16 12h0M8 16h1M12 16h1M16 16h0"/>',
+  bits:'<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M8 7v10M13 7v10M18 7v10"/>',
+  code:'<path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v0"/>',
+  terminal:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h0M3 12h0M3 18h0"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12h0"/>'
+};
+document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = svg(ICONS[el.dataset.icon]); });
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const isLTR = v => !/[\u0600-\u06FF]/.test(v);
+const val = v => isLTR(v) ? `<span class="ltr">${esc(v)}</span>` : `<bdi>${esc(v)}</bdi>`;
+const copyBtn = (v, label) => `<button type="button" data-copy="${esc(v)}" title="نسخ" aria-label="نسخ ${esc(label)}" class="shrink-0 rounded-md p-1.5 text-slate-500 hover:bg-slate-700/60 hover:text-sky-300">${svg(ICONS.copy)}</button>`;
+const row = ([k,v], color='text-slate-100') => `
+  <div class="flex ${v.length > 24 && isLTR(v) ? 'flex-col items-start' : 'items-center'} justify-between gap-2 rounded-lg px-2 py-1.5 odd:bg-slate-950/50">
+    <span class="text-xs text-slate-400 sm:text-sm">${esc(k)}</span>
+    <span class="flex min-w-0 items-center gap-1"><span class="min-w-0 [overflow-wrap:anywhere] text-left text-sm font-semibold ${color}">${val(v)}</span>${copyBtn(v,k)}</span>
+  </div>`;
+const ACCENT = {sky:'text-sky-400', violet:'text-violet-400', emerald:'text-emerald-400'};
+function card(id, title, icon, accent, body){
+  const el = $(id);
+  el.className = 'min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-lg shadow-black/20 sm:p-5';
+  el.innerHTML = `<h2 class="mb-3 flex items-center gap-2 font-bold text-white"><span class="${ACCENT[accent]}">${svg(ICONS[icon])}</span>${title}</h2>${body}`;
+}
+
+let state = {ip:0, p:24}, result = null, page = 0;
+const PER_PAGE = 8;
+
+function renderHero(r){
+  const tone = {ok:'bg-emerald-500/15 text-emerald-300 ring-emerald-400/30', warn:'bg-amber-500/15 text-amber-300 ring-amber-400/30', info:'bg-violet-500/15 text-violet-300 ring-violet-400/30'}[r.roleKind];
+  const full = `${toIP(r.ip)}/${r.p}`;
+  $('hero').innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="min-w-0">
+        <p class="text-xs text-slate-400">نتيجة التحليل</p>
+        <div class="flex items-center gap-1"><span class="ltr break-all text-2xl font-bold text-white sm:text-4xl">${toIP(r.ip)}<span class="text-sky-400">/${r.p}</span></span>${copyBtn(full,'العنوان')}</div>
+      </div>
+      <div class="flex flex-wrap gap-2 text-sm">
+        <span class="rounded-full bg-sky-500/15 px-3 py-1 text-sky-300 ring-1 ring-sky-400/30"><bdi dir="ltr">Class ${r.cls.name}</bdi></span>
+        <span class="rounded-full bg-violet-500/15 px-3 py-1 text-violet-300 ring-1 ring-violet-400/30">${TYPES[r.sp.type]}</span>
+        <span class="rounded-full px-3 py-1 ring-1 ${tone}">${esc(r.role)}</span>
+      </div>
+    </div>`;
+}
+
+function renderClass(r, m){
+  const segs = [['A',128],['B',64],['C',32],['D',16],['E',16]];
+  const bar = segs.map(([n,w]) => `<div style="flex:${w}" class="py-1.5 text-center text-xs font-bold ${n === r.cls.name ? 'bg-sky-400 text-slate-950' : 'bg-slate-800 text-slate-400'}">${n}</div>`).join('');
+  const pos = ((r.ip >>> 24) + .5) / 256 * 100;
+  card('classCard','التصنيف والفئة','tag','sky', `
+    <div dir="ltr" class="mb-1 flex gap-0.5 overflow-hidden rounded-lg">${bar}</div>
+    <div dir="ltr" class="relative mb-1 h-3"><span class="absolute -translate-x-1/2 text-[10px] leading-3 text-sky-300" style="left:${pos}%">▲</span></div>
+    <p class="mb-3 text-center text-xs text-slate-500">الخانة الأولى: <span class="ltr text-slate-300">${r.ip >>> 24}</span></p>
+    ${m.ident.map(x => row(x)).join('')}
+    <p class="mt-3 rounded-lg border border-sky-500/20 bg-sky-500/5 p-3 text-sm leading-relaxed text-slate-300">${r.cls.use}</p>`);
+}
+
+function renderType(r, m){
+  const chips = Object.entries(TYPES).map(([k,t]) => `<div class="rounded-lg px-2 py-2 text-center text-xs font-semibold ring-1 ${k === r.sp.type ? 'bg-violet-500/25 text-violet-100 ring-violet-400' : 'bg-slate-950/50 text-slate-600 ring-slate-800'}">${t}</div>`).join('');
+  card('typeCard','نوع الاستخدام والحالة','shield','violet', `
+    <div class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">${chips}</div>
+    ${m.usage.map(x => row(x)).join('')}
+    <p class="mt-3 rounded-lg border border-violet-500/20 bg-violet-500/5 p-3 text-sm leading-relaxed text-slate-300">${r.sp.desc}</p>
+    ${r.mixed ? '<p class="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">تنبيه: كتلة الشبكة تمتد على أكثر من تصنيف؛ النوع المعروض يخص العنوان المُدخل نفسه.</p>' : ''}`);
+}
+
+function renderNet(r, m){
+  const pos = r.total === 1 ? 50 : (r.ip - r.net) / (r.total - 1) * 100;
+  card('netCard','تفاصيل الشبكة والنطاقات','globe','emerald', `
+    <div class="mb-4 rounded-lg bg-slate-950/60 p-3">
+      <p class="mb-2 text-xs text-slate-400">موقع العنوان داخل الكتلة</p>
+      <div dir="ltr" class="relative mx-2 h-2 rounded-full bg-gradient-to-r from-sky-500 via-violet-500 to-emerald-500">
+        <span class="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-950 bg-white" style="left:${pos}%"></span>
+      </div>
+      <div dir="ltr" class="ltr mt-2 flex justify-between text-[11px] text-slate-400"><span>${toIP(r.net)}</span><span>${toIP(r.last)}</span></div>
+    </div>
+    ${m.network.map(x => row(x,'text-emerald-200')).join('')}
+    ${r.p === 31 ? '<p class="mt-2 text-xs text-amber-300">وصلة /31: العنوانان قابلان للاستخدام ولا يوجد عنوان بث.</p>' : ''}
+    ${r.cls.name >= 'D' ? '<p class="mt-2 text-xs text-amber-300">القيم هنا حسابية فقط؛ مفهوم الشبكة والمضيف لا ينطبق على الفئتين D و E.</p>' : ''}`);
+}
+
+function renderCap(r, m){
+  const stat = (label, v, cls) => `<div class="min-w-0 rounded-xl bg-slate-950/60 p-3 text-center ring-1 ring-slate-800"><p class="ltr break-all text-xl font-bold sm:text-2xl ${cls}">${v}</p><p class="mt-1 text-xs text-slate-400">${label}</p></div>`;
+  card('capCard','الحسابات والقدرة الاستيعابية','calc','sky', `
+    <div class="mb-3 grid grid-cols-3 gap-2">
+      ${stat('إجمالي العناوين', fmt(r.total), 'text-sky-300')}
+      ${stat('مضيفون متاحون', fmt(r.usable), 'text-emerald-300')}
+      ${stat('شبكات فرعية', r.subnets === null ? '—' : fmt(r.subnets), 'text-violet-300')}
+    </div>
+    ${m.capacity.map(x => row(x)).join('')}`);
+}
+
+const BIT_STYLE = {
+  N:['bg-sky-500/25 text-sky-200 ring-sky-400/60','شبكة','bg-sky-400'],
+  S:['bg-violet-500/25 text-violet-200 ring-violet-400/60','شبكة فرعية','bg-violet-400'],
+  H:['bg-emerald-500/20 text-emerald-200 ring-emerald-400/50','مضيف','bg-emerald-400']
+};
+function renderBits(r){
+  const octets = [0,1,2,3].map(o => {
+    const cells = Array.from({length:8}, (_,j) => {
+      const i = o*8 + j, bit = (r.ip >>> (31-i)) & 1, k = bitKind(r,i);
+      const info = `البت ${i+1} — ${BIT_STYLE[k][1]} — القيمة ${bit} — وزنه داخل الخانة ${128 >> j}`;
+      return `<button type="button" data-bit="${i}" data-info="${info}" aria-label="${info}" class="ltr h-10 min-w-0 rounded text-base font-bold ring-1 ring-inset transition hover:brightness-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${BIT_STYLE[k][0]}">${bit}</button>`;
+    }).join('');
+    return `<div class="min-w-0 rounded-xl bg-slate-950/60 p-2">
+      <div class="grid grid-cols-8 gap-0.5">${cells}</div>
+      <div class="mt-1 grid grid-cols-8 gap-0.5 text-center text-[9px] text-slate-600">${[128,64,32,16,8,4,2,1].map(w => `<span class="ltr">${w}</span>`).join('')}</div>
+      <p class="ltr mt-1 text-center text-sm text-slate-300">${bytesOf(r.ip)[o]}</p></div>`;
+  }).join('');
+  const legend = [['N',r.netBits],['S',r.subBits],['H',r.hostBits]].map(([k,n]) =>
+    `<div class="flex items-center gap-2 rounded-lg bg-slate-950/60 px-3 py-2"><span class="h-3 w-3 rounded-sm ${BIT_STYLE[k][2]}"></span><span class="text-sm">بتات ${k === 'N' ? 'الشبكة' : k === 'S' ? 'الشبكة الفرعية' : 'المضيف'}: <b class="ltr">${n}</b></span></div>`).join('');
+  const andLine = (label, n) => `<div class="flex min-w-max items-center gap-3"><span class="ltr w-20 text-slate-500">${label}</span><span class="ltr">${binOf(n).replace(/\./g,'').split('').map((b,i) => `<span class="${{N:'text-sky-300',S:'text-violet-300',H:'text-emerald-300'}[bitKind(r,i)]}">${b}</span>${i % 8 === 7 && i < 31 ? '<span class="text-slate-600">.</span>' : ''}`).join('')}</span></div>`;
+  card('bitsCard','مصوّر البتات <bdi dir="ltr">(32-Bit Visualizer)</bdi>','bits','violet', `
+    <div class="mb-3 flex flex-wrap gap-2">${legend}</div>
+    <div dir="ltr" class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">${octets}</div>
+    <p id="bitInfo" class="mt-3 min-h-[1.25rem] text-center text-sm text-slate-400">مرّر فوق أي بت لمعرفة تفاصيله، أو انقر عليه لقلب قيمته.</p>
+    ${r.supernet ? `<p class="mt-2 text-center text-xs text-amber-300">البادئة أقصر من القناع الافتراضي للفئة (/${r.cls.def})، لذا فهذه شبكة مجمّعة (Supernet) دون بتات فرعية.</p>` : ''}
+    <div class="mt-4 rounded-xl bg-slate-950/70 p-3">
+      <p class="mb-2 text-xs text-slate-400">عملية AND لاستخراج عنوان الشبكة</p>
+      <div dir="ltr" class="space-y-1 overflow-x-auto pb-1 text-xs sm:text-sm">${andLine('IP', r.ip)}${andLine('AND Mask', r.mask)}<div class="min-w-max border-t border-slate-700"></div>${andLine('= Network', r.net)}</div>
+    </div>`);
+}
+
+function renderRepr(m){
+  const boxes = m.repr.map(g => `<div class="min-w-0 rounded-xl bg-slate-950/40 p-2 ring-1 ring-slate-800"><h3 class="px-2 py-1 text-sm font-bold text-sky-300">${g.label}</h3>${g.rows.map(x => row(x)).join('')}</div>`).join('');
+  card('reprCard','التمثيل الرقمي (عشري / ثنائي / ست عشري)','code','sky', `<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">${boxes}</div>`);
+}
+
+function renderExtra(m){
+  card('extraCard','معلومات تقنية إضافية','info','violet', m.extra.map(x => row(x)).join(''));
+  card('cmdCard','أوامر إعداد جاهزة','terminal','emerald', m.cmds.map(([k,v]) => `
+    <div class="mb-2 rounded-lg bg-slate-950/70 p-2 ring-1 ring-slate-800">
+      <div class="flex items-center justify-between"><span class="text-xs text-slate-400">${k}</span>${copyBtn(v,k)}</div>
+      <code dir="ltr" class="ltr block [overflow-wrap:anywhere] text-left text-sm text-emerald-300">${esc(v)}</code>
+    </div>`).join('') + '<p class="text-xs text-slate-500">عدّل اسم الواجهة ورقم القائمة والمنطقة بما يناسب شبكتك.</p>');
+}
+
+function parentOf(r){
+  const pp = (r.cls.def !== null && r.p >= r.cls.def) ? r.cls.def : Math.max(0, r.p - 8);
+  const base = (r.ip & maskOf(pp)) >>> 0, count = 2 ** (r.p - pp);
+  return {pp, base, count, current:(r.net - base) / r.total};
+}
+function renderSubnets(){
+  const r = result, {pp, base, count, current} = parentOf(r);
+  const pages = Math.ceil(count / PER_PAGE);
+  page = Math.min(Math.max(page, 0), pages - 1);
+  let rows = '';
+  for (let i = page * PER_PAGE; i < Math.min(count, (page+1) * PER_PAGE); i++){
+    const a = analyze(base + i * r.total, r.p), cur = i === current;
+    const cell = v => `<td class="px-3 py-2"><span class="inline-flex items-center gap-1"><span class="ltr">${v}</span>${v === '—' ? '' : copyBtn(v,'القيمة')}</span></td>`;
+    rows += `<tr class="border-t border-slate-800 ${cur ? 'bg-sky-500/15 text-sky-100' : 'hover:bg-slate-800/50'}">
+      <td class="px-3 py-2"><button type="button" data-net="${a.net}" title="تحليل هذه الشبكة" class="ltr rounded bg-slate-800 px-2 py-0.5 text-xs hover:bg-sky-500 hover:text-slate-950">${fmt(i+1)}</button></td>
+      ${cell(toIP(a.net)+'/'+r.p)}${cell(toIP(a.first))}${cell(toIP(a.lastHost))}${cell(a.hasBC ? toIP(a.last) : '—')}</tr>`;
+  }
+  const nav = (act, text, off) => `<button type="button" data-page="${act}" ${off ? 'disabled' : ''} class="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:border-sky-500 disabled:opacity-30">${text}</button>`;
+  card('subnetCard','جدول الشبكات الفرعية','list','emerald', `
+    <p class="mb-3 text-sm text-slate-400">تقسيم <span class="ltr text-slate-200">${toIP(base)}/${pp}</span> إلى <b class="ltr text-slate-200">${fmt(count)}</b> شبكة بحجم <span class="ltr text-slate-200">/${r.p}</span>. انقر رقم الشبكة لتحليلها.</p>
+    <div class="overflow-x-auto rounded-xl ring-1 ring-slate-800"><table class="w-full min-w-[720px] text-right text-sm">
+      <thead class="bg-slate-950 text-xs text-slate-400"><tr><th class="px-3 py-2">#</th><th class="px-3 py-2">الشبكة</th><th class="px-3 py-2">أول مضيف</th><th class="px-3 py-2">آخر مضيف</th><th class="px-3 py-2">البث</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+      ${nav('first','الأولى',page === 0)}${nav('prev','السابق',page === 0)}
+      <span class="text-sm text-slate-400">صفحة <span class="ltr">${fmt(page+1)} / ${fmt(pages)}</span></span>
+      ${nav('next','التالي',page >= pages-1)}${nav('last','الأخيرة',page >= pages-1)}${nav('current','الشبكة الحالية',false)}
+    </div>`);
+}
+
+function runCheck(){
+  const out = $('checkOut'), s = normalize($('checkInput').value);
+  const set = (text, color) => { out.textContent = text; out.className = 'text-sm ' + color; };
+  if (!s) return set('أدخل عنواناً آخر لمعرفة ما إذا كان ضمن الشبكة الحالية.', 'text-slate-400');
+  try {
+    const x = parseIP(s), r = result, inside = ((x & r.mask) >>> 0) === r.net;
+    const net = `\u2066${toIP(r.net)}/${r.p}\u2069`;
+    if (!inside) return set(`✘ خارج الشبكة ${net}`, 'text-rose-300');
+    const note = r.hasBC && x === r.net ? ' (وهو عنوان الشبكة)' : r.hasBC && x === r.last ? ' (وهو عنوان البث)' : '';
+    set(`✔ ضمن الشبكة ${net}${note}`, 'text-emerald-300');
+  } catch (e) { set(e.message, 'text-amber-300'); }
+}
+
+function update(syncInput = true){
+  result = analyze(state.ip, state.p);
+  const m = buildModel(result);
+  if (syncInput) $('ipInput').value = `${toIP(state.ip)}/${state.p}`;
+  $('slider').value = state.p; $('sliderOut').textContent = '/' + state.p;
+  renderHero(result); renderClass(result,m); renderType(result,m); renderNet(result,m); renderCap(result,m);
+  renderBits(result); renderRepr(m); renderExtra(m);
+  page = Math.floor(parentOf(result).current / PER_PAGE); renderSubnets(); runCheck();
+  setValid(true);
+  try { history.replaceState(null, '', '#' + toIP(state.ip) + '/' + state.p); } catch (_) {}
+}
+
+/* عند خطأ الإدخال تُخفى النتائج القديمة حتى لا تُفهم أنها تخص الإدخال الجديد */
+function setValid(ok){
+  $('results').classList.toggle('hidden', !ok);
+  $('exportBtn').disabled = $('copyAllBtn').disabled = !ok;
+  if (ok) $('error').classList.add('hidden');
+}
+
+function submit(){
+  const notice = $('notice'); notice.classList.add('hidden');
+  try {
+    const s = normalize($('ipInput').value);
+    if (!s) throw new Error('الرجاء إدخال عنوان IP.');
+    const parts = s.split(/\s*\/\s*|\s+/);
+    if (parts.length > 2 || parts.includes('')) throw new Error('صيغة غير مفهومة. مثال صحيح: 192.168.1.10/24');
+    const ip = parseIP(parts[0]);
+    let p;
+    if (parts.length === 2) p = parseMask(parts[1]);
+    else {
+      const d = classOf(ip).def; p = d === null ? 32 : d;
+      notice.textContent = d === null ? 'لم يُحدد قناع، ولا قناع افتراضي لهذه الفئة، فاستُخدم /32.' : `لم يُحدد قناع، فاستُخدم القناع الافتراضي للفئة: /${d}`;
+      notice.classList.remove('hidden');
+    }
+    state = {ip, p}; update();
+  } catch (e) {
+    $('error').textContent = e.message; $('error').classList.remove('hidden'); setValid(false);
+  }
+}
+
+let toastTimer;
+function toast(msg){
+  const t = $('toast'); t.textContent = msg;
+  t.classList.remove('opacity-0','translate-y-4');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('opacity-0','translate-y-4'), 1800);
+}
+async function copyText(text){
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch (_) {
+    const a = document.createElement('textarea');
+    a.value = text; a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.appendChild(a); a.select();
+    try { ok = document.execCommand('copy'); } catch (_) {}
+    a.remove();
+  }
+  toast(ok ? 'تم النسخ ✓' : 'تعذر النسخ، انسخ القيمة يدوياً');
+}
+
+function randomAddress(){
+  const rnd = (a,b) => a + Math.floor(Math.random() * (b - a + 1));
+  const make = (a,b,c,d) => ((a << 24) | (b << 16) | (c << 8) | d) >>> 0;
+  const publicIP = () => { let x; do { x = make(rnd(1,223), rnd(0,255), rnd(0,255), rnd(1,254)); } while (specialOf(x).type !== 'public'); return [x, rnd(classOf(x).def, 30)]; };
+  const gens = [
+    () => [make(10, rnd(0,255), rnd(0,255), rnd(1,254)), rnd(8,30)],
+    () => [make(172, rnd(16,31), rnd(0,255), rnd(1,254)), rnd(16,30)],
+    () => [make(192, 168, rnd(0,255), rnd(1,254)), rnd(24,30)],
+    publicIP, publicIP, publicIP,
+    () => [make(127, rnd(0,255), rnd(0,255), rnd(1,254)), 8],
+    () => [make(169, 254, rnd(1,254), rnd(1,254)), 16],
+    () => [make(rnd(224,239), rnd(0,255), rnd(0,255), rnd(1,254)), 32],
+    () => [make(rnd(240,254), rnd(0,255), rnd(0,255), rnd(1,254)), rnd(8,30)]
+  ];
+  const [ip, p] = gens[rnd(0, gens.length - 1)]();
+  state = {ip, p}; $('notice').classList.add('hidden'); update();
+}
+
+$('form').addEventListener('submit', e => { e.preventDefault(); submit(); });
+$('randomBtn').addEventListener('click', randomAddress);
+$('slider').addEventListener('input', e => {
+  state.p = +e.target.value; $('notice').classList.add('hidden'); update();
+});
+$('checkInput').addEventListener('input', runCheck);
+$('copyAllBtn').addEventListener('click', () => copyText(buildReport(result)));
+$('exportBtn').addEventListener('click', () => {
+  const blob = new Blob(['\uFEFF' + buildReport(result)], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ipv4-report_${toIP(result.ip)}_${result.p}.txt`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('تم تجهيز ملف التقرير');
+});
+
+[['خاص','192.168.1.10/24'],['عام','8.8.8.8/24'],['فئة B مقسمة','172.16.45.200/20'],['Loopback','127.0.0.1/8'],['APIPA','169.254.10.20/16'],['Multicast','224.0.0.5/32'],['وصلة /31','203.0.113.4/31'],['محجوز','240.1.2.3/4']]
+.forEach(([label, v]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label.replace('/31','\u2066/31\u2069'); b.title = v;
+  b.className = 'rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:border-sky-400 hover:text-sky-300';
+  b.addEventListener('click', () => { $('ipInput').value = v; submit(); });
+  $('examples').appendChild(b);
+});
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-copy],[data-bit],[data-page],[data-net]');
+  if (!t) return;
+  if (t.dataset.copy !== undefined) return void copyText(t.dataset.copy);
+  $('notice').classList.add('hidden');
+  if (t.dataset.bit !== undefined){
+    const i = +t.dataset.bit;
+    state.ip = (state.ip ^ (1 << (31 - i))) >>> 0; update();
+    document.querySelector(`[data-bit="${i}"]`).focus({preventScroll:true});
+  } else if (t.dataset.net !== undefined){
+    state.ip = result.p <= 30 ? +t.dataset.net + 1 : +t.dataset.net; update();
+    $('hero').scrollIntoView({behavior:'smooth', block:'center'});
+  } else {
+    const cur = parentOf(result), pages = Math.ceil(cur.count / PER_PAGE);
+    page = {first:0, prev:page-1, next:page+1, last:pages-1, current:Math.floor(cur.current / PER_PAGE)}[t.dataset.page];
+    renderSubnets();
+  }
+});
+['mouseover','focusin'].forEach(ev => document.addEventListener(ev, e => {
+  const t = e.target.closest('[data-info]');
+  if (t) $('bitInfo').textContent = t.dataset.info;
+}));
+
+let initial = '192.168.1.10/24';
+try { if (location.hash.length > 1) initial = decodeURIComponent(location.hash.slice(1)); } catch (_) {}
+$('ipInput').value = initial; submit();
+</script>
+</body>
+</html>

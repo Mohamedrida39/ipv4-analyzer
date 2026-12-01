@@ -1,0 +1,7 @@
+{
+  "name": "ipv4-analyzer",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "build": "node build.js" },
+  "devDependencies": { "tailwindcss": "3.4.19" }
+}
